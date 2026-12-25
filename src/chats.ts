@@ -1,6 +1,7 @@
 /** Chats between one person and one agent. What a person writes to an agent is theirs. */
 import { canTalkTo, chatIsOpen, ownsChat } from './access.ts';
-import { runTurn, type TurnRecord } from './agent/loop.ts';
+import { runTurn } from './agent/loop.ts';
+import type { Turn } from './agent/tools.ts';
 import { forbidden, invalid, notFound } from './errors.ts';
 import { findAgent, findChat, findPerson, nextId, store } from './store.ts';
 import type { Chat, Message, Person } from './types.ts';
@@ -44,35 +45,40 @@ export function get(person: Person, id: string): { id: string; agentId: string; 
  * Only what is still a draft is removed, and by the object itself, not by its id: if a person already sent
  * it for checking it is theirs now, and after a reset the same id may name another material.
  */
-function forget(record: TurnRecord): void {
-  store.materials = store.materials.filter((m) => !(m.status === 'draft' && record.created.includes(m)));
+function forget(turn: Turn): void {
+  store.materials = store.materials.filter((m) => !(m.status === 'draft' && turn.created.includes(m)));
+}
+
+/**
+ * The model may have been thinking for a while. Before anything leaves, look at everything again as it is
+ * now: the person, the chat, the agent, and every department the chat has touched, this turn included.
+ */
+function stillOpenAfter(turn: Turn, chat: Chat): boolean {
+  const person = findPerson(turn.personId);
+  const sameChat = findChat(chat.id) === chat; // a reset in between replaces every chat
+  return !!person && sameChat && chatIsOpen(person, { ...chat, departmentsTouched: [...turn.touched] }, findAgent(chat.agentId));
 }
 
 export async function send(person: Person, id: string, input: { text?: unknown }): Promise<{ reply: string }> {
   const chat = mine(person, id);
   if (typeof input.text !== 'string' || !input.text.trim()) throw invalid('text is required.');
-  const agent = findAgent(chat.agentId)!; // chatIsOpen has just confirmed it exists
+  const agent = findAgent(chat.agentId)!; // `mine` has just confirmed the chat is open, so its agent exists
 
-  const record: TurnRecord = { touched: new Set(chat.departmentsTouched), created: [] };
+  const turn: Turn = { personId: person.id, agentId: agent.id, touched: new Set(chat.departmentsTouched), created: [] };
   let reply: string;
   try {
-    reply = await runTurn(person, agent, chat.messages, input.text, record);
+    reply = await runTurn(person, agent, chat.messages, input.text, turn);
   } catch (error) {
-    forget(record); // the model failed half way: the chat keeps nothing, so no draft stays either
+    forget(turn); // the model failed half way: the chat keeps nothing, so no draft stays either
     throw error;
   }
 
-  // The model may have been thinking for a while. Look at everything again before anything leaves:
-  // the person, the agent, the chat, and every department this turn touched.
-  const personNow = findPerson(person.id);
-  const chatNow = findChat(chat.id);
-  const touchedNow = [...record.touched];
-  if (!personNow || chatNow !== chat || !chatIsOpen(personNow, { ...chat, departmentsTouched: touchedNow }, findAgent(chat.agentId))) {
-    forget(record);
+  if (!stillOpenAfter(turn, chat)) {
+    forget(turn);
     throw forbidden('You lost access while the agent was working. Nothing was kept.');
   }
 
-  chat.departmentsTouched = touchedNow;
+  chat.departmentsTouched = [...turn.touched];
   chat.messages.push({ from: person.id, text: input.text }, { from: agent.id, text: reply });
   return { reply };
 }

@@ -17,13 +17,19 @@ docker compose run --rm app npm test            # our own tests of the access ru
 
 ## Try the approval screen
 
-A fresh start has nothing waiting for anyone: the seed data holds one accepted material per department and one draft. Fill it with four materials that wait for a check:
+A plain `docker compose up` starts with exactly the data of `fixtures/seed.json`, and there nothing is waiting for anyone. To start with four materials that wait for a check, use the demo profile:
+
+```bash
+docker compose --profile demo up --build
+```
+
+or, when the workspace is already running:
 
 ```bash
 node demo/demo.mjs http://localhost:8080
 ```
 
-The script resets the data and then works through the API as the people themselves would. One of the materials is written by an agent because a person asked. Then open the screen as the person who has to check. There is no login in this first piece, so the name in the address stands in for it, as the header `X-Person` does for the API.
+Both send the materials of `demo/materials.json` for checking, through the API, as the people themselves would. One is written by an agent because a person asked. They reset the data first. Then open the screen as the person who has to check. There is no login in this first piece, so the name in the address stands in for it, as the header `X-Person` does for the API.
 
 | Open as | Address | What is waiting |
 |---|---|---|
@@ -46,7 +52,7 @@ To see what happened to a material afterwards, ask as its author:
 curl -s http://localhost:8080/materials -H 'X-Person: ines'
 ```
 
-Data lives in memory. After a restart, or after `POST /test/reset`, run `demo/demo.mjs` again.
+Data lives in memory. After a restart, or after `POST /test/reset`, run the demo again.
 
 ## See the rules hold
 
@@ -95,8 +101,13 @@ src/
     screen.ts        the approval screen and the names it shows
   public/index.html  the screen itself, 390 px
   store.ts           data in memory, loaded from fixtures/seed.json
-test/                the access matrix, planted instructions, access removed mid-turn
-demo/demo.mjs        fills the approval screen with materials to check
+test/
+  materials.test.ts  seeing, drafting, the approval path, every status code
+  departments.test.ts  the director moves people; what closes and reopens
+  agents.test.ts     who talks to which agent, private chats, the access matrix
+  gate.test.ts       planted instructions, tools never offered, drafts, two departments
+  turn.test.ts       access removed mid-turn, a model that misbehaves
+demo/                materials for the approval screen, and the script that sends them for checking
 brief-and-decision/  what we were asked, and what we decided (Part 1)
 fixtures/  smoke/  stub-model/    from the test, unchanged
 CLAUDE.md            project rules for the agent

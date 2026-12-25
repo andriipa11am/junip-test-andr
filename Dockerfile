@@ -9,6 +9,7 @@ COPY --chown=node:node fixtures ./fixtures
 COPY --chown=node:node stub-model ./stub-model
 COPY --chown=node:node src ./src
 COPY --chown=node:node test ./test
+COPY --chown=node:node demo ./demo
 ENV PORT=8080
 EXPOSE 8080
 USER node

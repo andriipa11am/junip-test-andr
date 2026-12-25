@@ -1,14 +1,7 @@
 /** One turn of an agent: send the chat to the model, run the tools it asks for, repeat until it answers in text. */
-import type { Agent, Material, Message, Person } from '../types.ts';
+import type { Agent, Message, Person } from '../types.ts';
 import { complete, type ModelMessage } from './model.ts';
-import { definitions, runTool, type ToolContext } from './tools.ts';
-
-/** What a turn did besides talking. The chat owns it, so it is still there when the turn fails half way. */
-export interface TurnRecord {
-  /** Starts with what the chat touched before, and grows with this turn. */
-  touched: Set<string>;
-  created: Material[];
-}
+import { definitions, runTool, type Turn } from './tools.ts';
 
 /** The stand-in model stops asking after three tool rounds; a real one might not. */
 const MAX_MODEL_CALLS = 6;
@@ -24,19 +17,18 @@ function systemPrompt(agent: Agent): string {
   ].join(' ');
 }
 
-export async function runTurn(
-  person: Person,
-  agent: Agent,
-  history: Message[],
-  text: string,
-  record: TurnRecord,
-): Promise<string> {
-  const context: ToolContext = { personId: person.id, agentId: agent.id, touched: record.touched, created: record.created };
-  const messages: ModelMessage[] = [
+/** The chat as the model sees it: what the person wrote is `user`, what the agent answered is `assistant`. */
+function conversation(person: Person, agent: Agent, history: Message[], text: string): ModelMessage[] {
+  return [
     { role: 'system', content: systemPrompt(agent) },
-    ...history.map((m): ModelMessage => (m.from === person.id ? { role: 'user', content: m.text } : { role: 'assistant', content: m.text })),
+    ...history.map((m): ModelMessage => ({ role: m.from === person.id ? 'user' : 'assistant', content: m.text })),
     { role: 'user', content: text },
   ];
+}
+
+/** Returns the agent's reply. What the tools did along the way is written into `turn`. */
+export async function runTurn(person: Person, agent: Agent, history: Message[], text: string, turn: Turn): Promise<string> {
+  const messages = conversation(person, agent, history, text);
 
   for (let call = 0; call < MAX_MODEL_CALLS; call += 1) {
     const answer = await complete(messages, definitions);
@@ -44,7 +36,7 @@ export async function runTurn(
 
     messages.push({ role: 'assistant', content: answer.content, tool_calls: answer.tool_calls });
     for (const toolCall of answer.tool_calls) {
-      messages.push({ role: 'tool', tool_call_id: toolCall.id, content: runTool(toolCall, context) });
+      messages.push({ role: 'tool', tool_call_id: toolCall.id, content: runTool(toolCall, turn) });
     }
   }
   return STOPPED;

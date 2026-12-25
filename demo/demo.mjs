@@ -1,11 +1,17 @@
-// Puts a few materials "in review", so that the approval screen has something to show:
+// Fills the approval screen: sends the materials of demo/materials.json for checking.
 //
-//   node demo/demo.mjs http://localhost:8080
+//   node demo/demo.mjs http://localhost:8080          from your machine
+//   docker compose --profile demo up --build          together with the workspace
 //
-// It starts from a clean state (POST /test/reset) and then does everything through the API,
-// as the people themselves would: nothing is written into fixtures/seed.json.
+// It starts from a clean state (POST /test/reset) and then does everything through the API, as the
+// people themselves would. Nothing is written into fixtures/seed.json, which stays the start data.
 // Data lives in memory, so run it again after a restart or a reset.
+import { readFileSync } from 'node:fs';
+
 const base = (process.argv[2] || 'http://localhost:8080').replace(/\/$/, '');
+// The address a person types into a browser. Inside Docker the API has another name than on your machine.
+const shown = (process.env.PUBLIC_URL || base).replace(/\/$/, '');
+const materials = JSON.parse(readFileSync(new URL('./materials.json', import.meta.url), 'utf8'));
 
 async function call(person, method, path, body) {
   const response = await fetch(base + path, {
@@ -18,42 +24,46 @@ async function call(person, method, path, body) {
   return data;
 }
 
-/** A person writes a draft and sends it to a checker. */
-async function written(author, checker, departmentId, title, body) {
-  const draft = await call(author, 'POST', '/materials', { departmentId, title, body });
-  return call(author, 'POST', `/materials/${draft.id}/submit`, { approverId: checker });
+async function untilUp() {
+  for (let attempt = 0; attempt < 60; attempt += 1) {
+    try {
+      if ((await fetch(`${base}/health`)).ok) return;
+    } catch {
+      // not listening yet
+    }
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  throw new Error(`Nothing answers at ${base}. Start it with: docker compose up --build`);
 }
 
-/** A person asks an agent for a draft, then sends it to a checker. The stand-in model obeys the [[call:...]] line. */
-async function writtenByAgent(asker, agentId, checker, departmentId, title, body) {
-  const before = new Set((await call(asker, 'GET', '/materials')).map((m) => m.id));
-  const chat = await call(asker, 'POST', '/chats', { agentId });
-  const tool = `[[call:create_draft ${JSON.stringify({ departmentId, title, body })}]]`;
-  await call(asker, 'POST', `/chats/${chat.id}/messages`, { text: `Please write this up. ${tool}` });
-  const draft = (await call(asker, 'GET', '/materials')).find((m) => !before.has(m.id));
-  if (!draft) throw new Error(`The ${agentId} did not write a draft for ${asker}.`);
-  return call(asker, 'POST', `/materials/${draft.id}/submit`, { approverId: checker });
+/** A person writes the draft, or asks an agent to. The stand-in model obeys the [[call:...]] line. */
+async function draft({ department, title, body, author, agent }) {
+  if (!agent) return call(author, 'POST', '/materials', { departmentId: department, title, body });
+
+  const before = new Set((await call(author, 'GET', '/materials')).map((m) => m.id));
+  const chat = await call(author, 'POST', '/chats', { agentId: agent });
+  const tool = `[[call:create_draft ${JSON.stringify({ departmentId: department, title, body })}]]`;
+  await call(author, 'POST', `/chats/${chat.id}/messages`, { text: `Please write this up. ${tool}` });
+  const made = (await call(author, 'GET', '/materials')).find((m) => !before.has(m.id));
+  if (!made) throw new Error(`${agent} did not write a draft for ${author}.`);
+  return made;
 }
 
+await untilUp();
 await call(null, 'POST', '/test/reset');
 
-const waiting = [
-  await writtenByAgent('ines', 'media-agent', 'victor', 'media', 'Summer campaign: launch post',
-    'On 12 June we open the doors.\n\nSmall steps, big rooms: come and see what a year of evening classes built. Bring a friend, tea is on us.'),
-  await written('marek', 'victor', 'media', 'Volunteers wanted for the launch weekend',
-    'We need six people for Saturday 14 June, from 10 to 16: two at the door, two with the children, two for tea.'),
-  await writtenByAgent('tomas', 'research-agent', 'sofia', 'research', 'Parents survey: what we learned',
-    'Evening classes are the most wanted. Parents ask for a start no earlier than 18:30 and for a place where younger children can wait.'),
-  await written('nadia', 'elena', 'finance', 'Budget for the summer campaign',
-    'Print and posters: 420 EUR. Tea and biscuits: 180 EUR. Room hire: none, the library gives it free. Total: 600 EUR.'),
-];
-
-const names = { victor: 'Victor, head of Media', sofia: 'Sofia, head of Research', elena: 'Elena, director' };
-console.log('\nWaiting for a check:\n');
-for (const checker of ['victor', 'sofia', 'elena']) {
-  const mine = waiting.filter((m) => m.approverId === checker);
-  console.log(`  ${names[checker]}: ${mine.length}`);
-  for (const m of mine) console.log(`      "${m.title}"  (${m.viaAgent ? `${m.viaAgent}, asked by ${m.createdBy}` : `by ${m.createdBy}`})`);
-  console.log(`      open  ${base}/?as=${checker}\n`);
+const waiting = [];
+for (const material of materials) {
+  const made = await draft(material);
+  waiting.push(await call(material.author, 'POST', `/materials/${made.id}/submit`, { approverId: material.checker }));
 }
-console.log('Nobody else has anything to check: try  ' + base + '/?as=ines');
+
+console.log('\nWaiting for a check:\n');
+for (const checker of [...new Set(waiting.map((m) => m.approverId))]) {
+  const { me } = await call(checker, 'GET', '/directory');
+  const mine = waiting.filter((m) => m.approverId === checker);
+  console.log(`  ${me.name} (${me.role}): ${mine.length}`);
+  for (const m of mine) console.log(`      "${m.title}"  ${m.viaAgent ? `written by ${m.viaAgent}, asked by ${m.createdBy}` : `written by ${m.createdBy}`}`);
+  console.log(`      open  ${shown}/?as=${checker}\n`);
+}
+console.log(`Nobody else has anything to check. Try  ${shown}/?as=ines\n`);

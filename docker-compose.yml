@@ -1,4 +1,5 @@
-# docker compose up        → the workspace on http://localhost:8080, no API key needed
+# docker compose up                    → the workspace on http://localhost:8080, no API key needed
+# docker compose --profile demo up     → the same, plus four materials waiting for a check
 #
 # The model is the stand-in from stub-model/, unchanged. To use a real model, set
 # MODEL_BASE_URL, MODEL_NAME and MODEL_API_KEY (any OpenAI-compatible chat-completions endpoint).
@@ -14,6 +15,18 @@ services:
     init: true
     depends_on:
       - stub-model
+
+  # Only with `--profile demo`. Sends the materials of demo/materials.json for checking, then exits.
+  # A plain `docker compose up` starts with exactly the data of fixtures/seed.json.
+  demo:
+    profiles: ["demo"]
+    build: .
+    init: true
+    environment:
+      PUBLIC_URL: http://localhost:${HOST_PORT:-8080}
+    command: ["node", "demo/demo.mjs", "http://app:8080"]
+    depends_on:
+      - app
 
   # The stand-in model from the test, unchanged. It runs from the same image, so nothing is mounted.
   stub-model:

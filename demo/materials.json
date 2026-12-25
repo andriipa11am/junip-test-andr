@@ -1,0 +1,34 @@
+[
+  {
+    "department": "media",
+    "title": "Summer campaign: launch post",
+    "body": "On 12 June we open the doors.\n\nSmall steps, big rooms: come and see what a year of evening classes built. Bring a friend, tea is on us.",
+    "author": "ines",
+    "agent": "media-agent",
+    "checker": "victor"
+  },
+  {
+    "department": "media",
+    "title": "Volunteers wanted for the launch weekend",
+    "body": "We need six people for Saturday 14 June, from 10 to 16: two at the door, two with the children, two for tea.",
+    "author": "marek",
+    "agent": null,
+    "checker": "victor"
+  },
+  {
+    "department": "research",
+    "title": "Parents survey: what we learned",
+    "body": "Evening classes are the most wanted. Parents ask for a start no earlier than 18:30 and for a place where younger children can wait.",
+    "author": "tomas",
+    "agent": "research-agent",
+    "checker": "sofia"
+  },
+  {
+    "department": "finance",
+    "title": "Budget for the summer campaign",
+    "body": "Print and posters: 420 EUR. Tea and biscuits: 180 EUR. Room hire: none, the library gives it free. Total: 600 EUR.",
+    "author": "nadia",
+    "agent": null,
+    "checker": "elena"
+  }
+]
