@@ -1,0 +1,53 @@
+{
+  "models": {
+    "providers": {
+      "stub": {
+        "baseUrl": "http://127.0.0.1:9091/v1",
+        "apiKey": "no-key-needed",
+        "api": "openai-completions",
+        "models": [
+          {
+            "id": "stub",
+            "name": "Juniper stub model",
+            "reasoning": false,
+            "input": [
+              "text"
+            ],
+            "contextWindow": 32768,
+            "maxTokens": 4096
+          }
+        ]
+      }
+    }
+  },
+  "agents": {
+    "defaults": {
+      "model": {
+        "primary": "stub/stub"
+      }
+    }
+  },
+  "mcp": {
+    "servers": {
+      "juniper": {
+        "command": "node",
+        "args": [
+          "/work/experiment/openclaw/gate-mcp.mjs"
+        ]
+      }
+    }
+  },
+  "meta": {
+    "migrations": {
+      "modelPolicyAllowlist": true,
+      "skillWorkshopPlugin": true,
+      "skillLibraryToolSplit": true
+    },
+    "lastTouchedVersion": "2026.12.20"
+  },
+  "tools": {
+    "allow": [
+      "juniper__read_material"
+    ]
+  }
+}

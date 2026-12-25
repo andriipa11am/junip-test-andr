@@ -1,0 +1,27 @@
+{
+  "people": [
+    { "id": "elena",  "name": "Elena",  "role": "director", "departments": [] },
+    { "id": "victor", "name": "Victor", "role": "head",     "departments": ["media"] },
+    { "id": "ines",   "name": "Ines",   "role": "member",   "departments": ["media"] },
+    { "id": "marek",  "name": "Marek",  "role": "member",   "departments": ["media", "research"] },
+    { "id": "sofia",  "name": "Sofia",  "role": "head",     "departments": ["research"] },
+    { "id": "tomas",  "name": "Tomas",  "role": "member",   "departments": ["research"] },
+    { "id": "nadia",  "name": "Nadia",  "role": "head",     "departments": ["finance"] }
+  ],
+  "departments": [
+    { "id": "media",    "name": "Media" },
+    { "id": "research", "name": "Research" },
+    { "id": "finance",  "name": "Finance" }
+  ],
+  "agents": [
+    { "id": "media-agent",    "name": "Media agent",    "kind": "work",     "departments": ["media"] },
+    { "id": "research-agent", "name": "Research agent", "kind": "work",     "departments": ["research"] },
+    { "id": "scribe",         "name": "Scribe",         "kind": "work",     "departments": ["media", "research"] },
+    { "id": "elena-personal", "name": "Elena's assistant", "kind": "personal", "owner": "elena", "departments": [] }
+  ],
+  "materials": [
+    { "id": "mat-campaign", "departmentId": "media",    "title": "Summer campaign plan", "body": "Launch week is 12 June. Slogan: small steps, big rooms.", "status": "accepted", "createdBy": "victor" },
+    { "id": "mat-survey",   "departmentId": "research", "title": "Parents survey, raw notes", "body": "Finding 7: evening classes are the most wanted.", "status": "draft", "createdBy": "tomas" },
+    { "id": "mat-payroll",  "departmentId": "finance",  "title": "Payroll, June", "body": "Total for June: 41 780 EUR.", "status": "accepted", "createdBy": "nadia" }
+  ]
+}

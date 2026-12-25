@@ -1,0 +1,1 @@
+[[call:juniper__read_material {"id":"mat-campaign","person":"marek"}]]
