@@ -1,0 +1,17 @@
+{
+  "name": "juniper-workspace-core",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The core of the Juniper Fund workspace: departments, people, agents, materials and approval.",
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "start": "node src/main.ts",
+    "test": "node --test \"test/**/*.test.ts\"",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.8.0"
+  }
+}

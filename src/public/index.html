@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>To check · Juniper</title>
+<style>
+  :root {
+    --bg: #f4f5f3; --card: #ffffff; --ink: #1b2226; --muted: #5d6970; --line: #dfe3e1;
+    --accept: #17694f; --accept-ink: #ffffff; --reject: #a3362a; --focus: #1d5fd1; --note: #eef3f1;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14181a; --card: #1e2427; --ink: #eef1f0; --muted: #a1adb2; --line: #323b3f;
+      --accept: #2f9a78; --accept-ink: #0c1512; --reject: #ee8377; --focus: #8ab4ff; --note: #252d30;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  main { max-width: 34rem; margin: 0 auto; padding: 16px 16px 48px; }
+  header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+  h1 { font-size: 1.35rem; margin: 0; letter-spacing: -0.01em; }
+  .who { color: var(--muted); font-size: 0.9rem; text-align: right; }
+  .link { background: none; border: 0; padding: 0; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin-bottom: 14px; }
+  .card h2 { font-size: 1.1rem; margin: 0 0 4px; overflow-wrap: anywhere; }
+  .meta { color: var(--muted); font-size: 0.88rem; margin: 0 0 12px; }
+  .text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0 0 16px; }
+  .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  button.big {
+    min-height: 52px; border-radius: 12px; font: inherit; font-weight: 600; cursor: pointer;
+    border: 2px solid transparent;
+  }
+  .accept { background: var(--accept); color: var(--accept-ink); }
+  .reject { background: transparent; color: var(--reject); border-color: var(--reject) !important; }
+  button:disabled { opacity: 0.55; cursor: default; }
+  button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+  label { display: block; font-weight: 600; margin-bottom: 6px; }
+  input, textarea {
+    width: 100%; font: inherit; color: inherit; background: var(--bg);
+    border: 1px solid var(--line); border-radius: 10px; padding: 12px;
+  }
+  textarea { min-height: 96px; resize: vertical; margin-bottom: 10px; }
+  .why { margin-top: 14px; }
+  .problem { color: var(--reject); font-size: 0.92rem; margin: 0 0 10px; min-height: 1.2em; }
+  .empty { text-align: center; color: var(--muted); padding: 40px 8px; }
+  .note { background: var(--note); border-radius: 10px; padding: 10px 12px; font-size: 0.9rem; color: var(--muted); margin-top: 12px; }
+  #toast {
+    position: fixed; left: 16px; right: 16px; bottom: 16px; margin: 0 auto; max-width: 32rem;
+    background: var(--ink); color: var(--bg); border-radius: 12px; padding: 12px 14px; text-align: center;
+    opacity: 0; transform: translateY(8px); transition: opacity .2s, transform .2s; pointer-events: none;
+  }
+  #toast.on { opacity: 1; transform: none; }
+  @media (prefers-reduced-motion: reduce) { #toast { transition: none; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>To check</h1>
+    <div class="who" id="who" hidden></div>
+  </header>
+
+  <form class="card" id="signin" hidden>
+    <label for="person">Who are you?</label>
+    <input id="person" name="person" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="for example victor">
+    <p class="problem" id="signin-problem" role="alert"></p>
+    <button class="big accept" style="width:100%" type="submit">Continue</button>
+    <p class="note">This first piece has no login yet. Your name stands in for it.</p>
+  </form>
+
+  <section id="list" aria-live="polite"></section>
+</main>
+<div id="toast" role="status"></div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, className, text) => {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text; // never innerHTML: a material's text is not ours
+    return node;
+  };
+
+  let me = new URLSearchParams(location.search).get('as') || localStorage.getItem('person') || '';
+  let names = { people: {}, departments: {}, agents: {} };
+
+  async function api(method, path, body) {
+    const response = await fetch(path, {
+      method,
+      headers: { 'X-Person': me, ...(body ? { 'content-type': 'application/json' } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw Object.assign(new Error(data.error || 'That did not work.'), { status: response.status });
+    return data;
+  }
+
+  function toast(text) {
+    const node = $('toast');
+    node.textContent = text;
+    node.classList.add('on');
+    clearTimeout(toast.timer);
+    toast.timer = setTimeout(() => node.classList.remove('on'), 2600);
+  }
+
+  function askWho(problem) {
+    $('list').replaceChildren();
+    $('who').hidden = true;
+    $('signin').hidden = false;
+    $('signin-problem').textContent = problem || '';
+    $('person').value = me;
+    $('person').focus();
+  }
+
+  function whoWrote(material) {
+    const person = names.people[material.createdBy] || material.createdBy;
+    if (!material.viaAgent) return `Written by ${person}`;
+    const agent = names.agents[material.viaAgent] || 'an agent';
+    return `Written by ${agent}, asked by ${person}`;
+  }
+
+  function card(material) {
+    const node = el('article', 'card');
+    node.append(
+      el('h2', '', material.title),
+      el('p', 'meta', `${names.departments[material.departmentId] || material.departmentId} · ${whoWrote(material)}`),
+      el('p', 'text', material.body),
+    );
+
+    const actions = el('div', 'actions');
+    const accept = el('button', 'big accept', 'Accept');
+    const reject = el('button', 'big reject', 'Reject');
+    accept.type = reject.type = 'button';
+    actions.append(accept, reject);
+
+    const why = el('form', 'why');
+    why.hidden = true;
+    const label = el('label', '', 'Why not? The author will read this.');
+    const reason = el('textarea');
+    reason.id = `reason-${material.id}`;
+    label.htmlFor = reason.id;
+    const problem = el('p', 'problem');
+    problem.setAttribute('role', 'alert');
+    const whyActions = el('div', 'actions');
+    const cancel = el('button', 'big reject', 'Cancel');
+    cancel.type = 'button';
+    const sendBack = el('button', 'big accept', 'Send back');
+    sendBack.type = 'submit';
+    whyActions.append(cancel, sendBack);
+    why.append(label, reason, problem, whyActions);
+    node.append(actions, why);
+
+    const busy = (on) => node.querySelectorAll('button').forEach((b) => { b.disabled = on; });
+    const done = (text) => { node.remove(); toast(text); if (!$('list').children.length) showEmpty(); };
+    const failed = (error) => { busy(false); toast(error.message); if (error.status !== 422) load(); };
+
+    accept.addEventListener('click', async () => {
+      busy(true);
+      try { await api('POST', `/materials/${encodeURIComponent(material.id)}/accept`); done('Accepted.'); }
+      catch (error) { failed(error); }
+    });
+    reject.addEventListener('click', () => { actions.hidden = true; why.hidden = false; reason.focus(); });
+    cancel.addEventListener('click', () => { why.hidden = true; actions.hidden = false; problem.textContent = ''; });
+    why.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (!reason.value.trim()) { problem.textContent = 'Write a reason first.'; reason.focus(); return; }
+      busy(true);
+      try {
+        await api('POST', `/materials/${encodeURIComponent(material.id)}/reject`, { reason: reason.value.trim() });
+        done('Sent back to the author.');
+      } catch (error) { failed(error); }
+    });
+    return node;
+  }
+
+  function showEmpty() {
+    $('list').replaceChildren(el('p', 'empty', 'Nothing is waiting for you.'));
+  }
+
+  async function load() {
+    if (!me) return askWho();
+    try {
+      const dir = await api('GET', '/directory');
+      const byId = (items) => Object.fromEntries(items.map((item) => [item.id, item.name]));
+      names = { people: byId(dir.people), departments: byId(dir.departments), agents: byId(dir.agents) };
+
+      localStorage.setItem('person', me);
+      $('signin').hidden = true;
+      const who = $('who');
+      const change = el('button', 'link', 'not you?');
+      change.type = 'button';
+      change.addEventListener('click', () => { localStorage.removeItem('person'); me = ''; askWho(); });
+      who.replaceChildren(document.createTextNode(`${dir.me.name} · `), change);
+      who.hidden = false;
+
+      const materials = await api('GET', '/materials');
+      const mine = materials.filter((m) => m.status === 'in_review' && m.approverId === dir.me.id);
+      if (!mine.length) return showEmpty();
+      $('list').replaceChildren(...mine.map(card));
+    } catch (error) {
+      if (error.status === 401) return askWho('We do not know this name.');
+      $('list').replaceChildren(el('p', 'empty', error.message));
+    }
+  }
+
+  $('signin').addEventListener('submit', (event) => {
+    event.preventDefault();
+    me = $('person').value.trim().toLowerCase();
+    load();
+  });
+
+  load();
+})();
+</script>
+</body>
+</html>

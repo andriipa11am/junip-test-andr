@@ -1,0 +1,24 @@
+# docker compose up        → the workspace on http://localhost:8080, no API key needed
+#
+# The model is the stand-in from stub-model/, unchanged. To use a real model, set
+# MODEL_BASE_URL, MODEL_NAME and MODEL_API_KEY (any OpenAI-compatible chat-completions endpoint).
+services:
+  app:
+    build: .
+    ports:
+      - "${HOST_PORT:-8080}:8080"
+    environment:
+      MODEL_BASE_URL: ${MODEL_BASE_URL:-http://stub-model:9090/v1}
+      MODEL_NAME: ${MODEL_NAME:-stub}
+      MODEL_API_KEY: ${MODEL_API_KEY:-not-needed}
+    init: true
+    depends_on:
+      - stub-model
+
+  # The stand-in model from the test, unchanged. It runs from the same image, so nothing is mounted.
+  stub-model:
+    build: .
+    init: true
+    environment:
+      PORT: "9090"
+    command: ["node", "stub-model/server.mjs"]
